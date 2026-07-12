@@ -137,6 +137,12 @@ import Foundation
             /// Mirostat sampling mode for adaptive perplexity control.
             public var mirostat: MirostatMode?
 
+            /// Optional GBNF grammar used to constrain generated tokens.
+            public var grammar: String?
+
+            /// Root production for ``grammar``.
+            public var grammarRoot: String?
+
             /// Creates custom generation options for llama.cpp.
             public init(
                 contextSize: UInt32? = nil,
@@ -150,7 +156,9 @@ import Foundation
                 repeatLastN: Int32? = nil,
                 frequencyPenalty: Float? = nil,
                 presencePenalty: Float? = nil,
-                mirostat: MirostatMode? = nil
+                mirostat: MirostatMode? = nil,
+                grammar: String? = nil,
+                grammarRoot: String? = nil
             ) {
                 self.contextSize = contextSize
                 self.batchSize = batchSize
@@ -164,6 +172,8 @@ import Foundation
                 self.frequencyPenalty = frequencyPenalty
                 self.presencePenalty = presencePenalty
                 self.mirostat = mirostat
+                self.grammar = grammar
+                self.grammarRoot = grammarRoot
             }
 
             /// Default llama.cpp options used when none are provided at runtime.
@@ -321,6 +331,8 @@ import Foundation
             var frequencyPenalty: Float
             var presencePenalty: Float
             var mirostat: CustomGenerationOptions.MirostatMode?
+            var grammar: String?
+            var grammarRoot: String?
             var sampling: GenerationOptions.SamplingMode?
             var maximumResponseTokens: Int?
 
@@ -338,7 +350,9 @@ import Foundation
                 presencePenalty: Float = 0.0,
                 mirostat: CustomGenerationOptions.MirostatMode? = nil,
                 sampling: GenerationOptions.SamplingMode? = nil,
-                maximumResponseTokens: Int? = nil
+                maximumResponseTokens: Int? = nil,
+                grammar: String? = nil,
+                grammarRoot: String? = nil
             ) {
                 self.contextSize = contextSize
                 self.batchSize = batchSize
@@ -354,6 +368,8 @@ import Foundation
                 self.mirostat = mirostat
                 self.sampling = sampling
                 self.maximumResponseTokens = maximumResponseTokens
+                self.grammar = grammar
+                self.grammarRoot = grammarRoot
             }
 
             init(
@@ -390,7 +406,9 @@ import Foundation
                         presencePenalty: base.presencePenalty,
                         mirostat: base.mirostat,
                         sampling: sampling ?? base.sampling,
-                        maximumResponseTokens: maximumResponseTokens ?? base.maximumResponseTokens
+                        maximumResponseTokens: maximumResponseTokens ?? base.maximumResponseTokens,
+                        grammar: base.grammar,
+                        grammarRoot: base.grammarRoot
                     )
                     return
                 }
@@ -409,6 +427,8 @@ import Foundation
                 self.mirostat = options.mirostat ?? base.mirostat
                 self.sampling = sampling ?? base.sampling
                 self.maximumResponseTokens = maximumResponseTokens ?? base.maximumResponseTokens
+                self.grammar = options.grammar ?? base.grammar
+                self.grammarRoot = options.grammarRoot ?? base.grammarRoot
             }
         }
 
@@ -837,6 +857,14 @@ import Foundation
                 )
             }
 
+            if let grammar = options.grammar {
+                let grammarRoot = options.grammarRoot ?? "root"
+                guard let grammarSampler = llama_sampler_init_grammar(vocab, grammar, grammarRoot) else {
+                    throw LlamaLanguageModelError.invalidGrammar
+                }
+                llama_sampler_chain_add(samplerPtr, grammarSampler)
+            }
+
             applySampling(sampler: samplerPtr, effectiveTemperature: effectiveTemperature, options: options)
 
             // Generate tokens one by one
@@ -846,9 +874,10 @@ import Foundation
             var n_cur: Int32 = hasEncoder ? 1 : batch.n_tokens
 
             for _ in 0 ..< maxTokens {
+                try Task.checkCancellation()
+
                 // Sample next token from logits - llama_batch_get_one creates batch with single token at index 0
                 let nextToken = llama_sampler_sample(sampler, context, batch.n_tokens - 1)
-                llama_sampler_accept(sampler, nextToken)
 
                 // Check for end of sequence
                 if llama_vocab_is_eog(vocab, nextToken) {
@@ -1539,6 +1568,7 @@ import Foundation
         case insufficientMemory
         case unsupportedFeature
         case encoderOnlyModel
+        case invalidGrammar
 
         public var errorDescription: String? {
             switch self {
@@ -1560,6 +1590,8 @@ import Foundation
                 return "This LlamaLanguageModel does not support image segments"
             case .encoderOnlyModel:
                 return "This model is encoder-only (e.g., BERT) and cannot generate text"
+            case .invalidGrammar:
+                return "Failed to initialize GBNF grammar"
             }
         }
     }

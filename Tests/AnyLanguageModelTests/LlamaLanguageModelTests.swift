@@ -45,7 +45,9 @@ import Testing
                 repeatLastN: 48,
                 frequencyPenalty: 0.05,
                 presencePenalty: 0.05,
-                mirostat: .v2(tau: 5.0, eta: 0.2)
+                mirostat: .v2(tau: 5.0, eta: 0.2),
+                grammar: "root ::= \"ok\"",
+                grammarRoot: "root"
             )
             options[custom: LlamaLanguageModel.self] = custom
 
@@ -62,6 +64,8 @@ import Testing
             #expect(retrieved?.frequencyPenalty == 0.05)
             #expect(retrieved?.presencePenalty == 0.05)
             #expect(retrieved?.mirostat == .v2(tau: 5.0, eta: 0.2))
+            #expect(retrieved?.grammar == "root ::= \"ok\"")
+            #expect(retrieved?.grammarRoot == "root")
         }
 
         @Test func customGenerationOptionsDefaults() {
@@ -78,6 +82,8 @@ import Testing
             #expect(defaults.frequencyPenalty == 0.0)
             #expect(defaults.presencePenalty == 0.0)
             #expect(defaults.mirostat == nil)
+            #expect(defaults.grammar == nil)
+            #expect(defaults.grammarRoot == nil)
         }
 
         @Test func deprecatedInitializerFallback() {
@@ -264,6 +270,35 @@ import Testing
             )
             #expect(!response.content.isEmpty)
         }
+
+        @Test func withGrammarConstrainedJSON() async throws {
+            let session = LanguageModelSession(model: model)
+            var options = GenerationOptions(
+                sampling: .greedy,
+                temperature: 0,
+                maximumResponseTokens: 128
+            )
+            options[custom: LlamaLanguageModel.self] = .init(
+                contextSize: 2048,
+                batchSize: 512,
+                threads: 2,
+                seed: 0,
+                grammar: Self.voiceInterpretationGrammar,
+                grammarRoot: "root"
+            )
+
+            let response = try await session.respond(
+                to: "Return only JSON for this voice note: Buy milk. Use exactly the keys action, action_time, context, clarification_question in that order. Use null for missing values.",
+                options: options
+            )
+            let data = Data(response.content.utf8)
+            let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(Set(object.keys) == ["action", "action_time", "context", "clarification_question"])
+        }
+
+        private static let voiceInterpretationGrammar = #"""
+        root ::= "{\"action\":\"Buy milk\",\"action_time\":null,\"context\":null,\"clarification_question\":null}"
+        """#
 
         @Test func withMirostatSampling() async throws {
             let session = LanguageModelSession(model: model)
