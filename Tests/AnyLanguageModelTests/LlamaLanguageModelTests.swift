@@ -4,6 +4,24 @@ import Testing
 @testable import AnyLanguageModel
 
 #if Llama
+    @Suite("LlamaLanguageModel configuration")
+    struct LlamaLanguageModelConfigurationTests {
+        @Test func defaultsToCPUOnlyExecution() {
+            let model = LlamaLanguageModel(modelPath: "/path/to/model.gguf")
+
+            #expect(model.gpuLayerCount == 0)
+        }
+
+        @Test func acceptsExplicitGPUOffload() {
+            let model = LlamaLanguageModel(
+                modelPath: "/path/to/model.gguf",
+                gpuLayerCount: 99
+            )
+
+            #expect(model.gpuLayerCount == 99)
+        }
+    }
+
     @Suite(
         "LlamaLanguageModel",
         .serialized,

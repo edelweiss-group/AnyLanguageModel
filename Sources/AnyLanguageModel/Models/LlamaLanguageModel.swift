@@ -202,6 +202,12 @@ import Foundation
         /// The path to the GGUF model file.
         public let modelPath: String
 
+        /// The number of model layers to offload to the GPU.
+        ///
+        /// The default is CPU-only execution. Pass a high value such as `99` to
+        /// request that llama.cpp offload all available layers.
+        public let gpuLayerCount: Int32
+
         /// The context size for the model.
         ///
         /// - Important: This property is deprecated.
@@ -445,8 +451,10 @@ import Foundation
         ///
         /// - Parameters:
         ///   - modelPath: The path to the GGUF model file.
-        public init(modelPath: String) {
+        ///   - gpuLayerCount: The number of model layers to offload to the GPU.
+        public init(modelPath: String, gpuLayerCount: Int32 = 0) {
             self.modelPath = modelPath
+            self.gpuLayerCount = gpuLayerCount
             self.legacyDefaults = ResolvedGenerationOptions()
         }
 
@@ -689,8 +697,7 @@ import Foundation
         private func createModelParams() -> llama_model_params {
             var params = llama_model_default_params()
 
-            // Force CPU-only execution to avoid Metal GPU issues
-            params.n_gpu_layers = 0
+            params.n_gpu_layers = gpuLayerCount
 
             // Try to reduce memory usage
             params.use_mmap = true
